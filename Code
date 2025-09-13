@@ -1,0 +1,465 @@
+#!/usr/bin/env python3
+"""
+Emoticon-Based Compiler
+Compiler Construction Course Project
+"""
+
+import sys
+
+# ----------------------------
+# Token Types
+# ----------------------------
+class TokenType:
+    # Emoticons
+    EMO_IF = ':D'
+    EMO_ELSE = ':/'
+    EMO_PRINT = ':P'
+    EMO_WHILE = ':O'
+    EMO_SMILE = ':)'
+    EMO_SAD = ':('
+    EMO_GENERIC = 'EMO_GENERIC'
+
+    # Others
+    ID = 'ID'
+    NUM = 'NUM'
+    STR = 'STR'
+    RELOP = 'RELOP'
+    ASSIGN = '='
+    PLUS = '+'
+    MINUS = '-'
+    MUL = '*'
+    DIV = '/'
+    LPAREN = '('
+    RPAREN = ')'
+    LBRACE = '{'
+    RBRACE = '}'
+    SEMI = ';'
+    EOF = 'EOF'
+
+
+# ----------------------------
+# Token Class
+# ----------------------------
+class Token:
+    def __init__(self, type, value, lineno, column):
+        self.type = type
+        self.value = value
+        self.lineno = lineno
+        self.column = column
+
+    def __str__(self):
+        return f"Token({self.type}, {repr(self.value)})"
+
+
+# ----------------------------
+# Lexer
+# ----------------------------
+class Lexer:
+    def __init__(self, text):
+        self.text = text
+        self.pos = 0
+        self.lineno = 1
+        self.column = 1
+        self.current_char = self.text[self.pos] if self.text else None
+
+    def error(self, msg):
+        raise Exception(f"Lexer error: {msg} (line {self.lineno}, col {self.column})")
+
+    def advance(self):
+        if self.current_char == '\n':
+            self.lineno += 1
+            self.column = 0
+        self.pos += 1
+        self.column += 1
+        self.current_char = self.text[self.pos] if self.pos < len(self.text) else None
+
+    def skip_whitespace(self):
+        while self.current_char and self.current_char.isspace():
+            self.advance()
+
+    def number(self):
+        result = ''
+        while self.current_char and self.current_char.isdigit():
+            result += self.current_char
+            self.advance()
+        return Token(TokenType.NUM, int(result), self.lineno, self.column)
+
+    def string(self):
+        result = ''
+        self.advance()  # skip opening "
+        while self.current_char and self.current_char != '"':
+            result += self.current_char
+            self.advance()
+        if self.current_char != '"':
+            self.error("Unterminated string")
+        self.advance()  # skip closing "
+        return Token(TokenType.STR, result, self.lineno, self.column)
+
+    def identifier_or_emo(self):
+        result = ''
+        while self.current_char and (self.current_char.isalnum() or self.current_char in ':()/DPO'):
+            result += self.current_char
+            self.advance()
+
+        if result == ':D':
+            return Token(TokenType.EMO_IF, result, self.lineno, self.column)
+        elif result == ':/':
+            return Token(TokenType.EMO_ELSE, result, self.lineno, self.column)
+        elif result == ':P':
+            return Token(TokenType.EMO_PRINT, result, self.lineno, self.column)
+        elif result == ':O':
+            return Token(TokenType.EMO_WHILE, result, self.lineno, self.column)
+        elif result == ':)':
+            return Token(TokenType.EMO_SMILE, result, self.lineno, self.column)
+        elif result == ':(':
+            return Token(TokenType.EMO_SAD, result, self.lineno, self.column)
+        elif result.startswith(':'):
+            return Token(TokenType.EMO_GENERIC, result, self.lineno, self.column)
+        else:
+            return Token(TokenType.ID, result, self.lineno, self.column)
+
+    def get_next_token(self):
+        while self.current_char:
+            if self.current_char.isspace():
+                self.skip_whitespace()
+                continue
+
+            if self.current_char.isdigit():
+                return self.number()
+
+            if self.current_char == '"':
+                return self.string()
+
+            if self.current_char.isalpha() or self.current_char == ':':
+                return self.identifier_or_emo()
+
+            if self.current_char in ['<', '>', '!']:
+                op = self.current_char
+                self.advance()
+                if self.current_char == '=':
+                    op += self.current_char
+                    self.advance()
+                return Token(TokenType.RELOP, op, self.lineno, self.column)
+
+            if self.current_char == '=':
+                self.advance()
+                if self.current_char == '=':
+                    self.advance()
+                    return Token(TokenType.RELOP, '==', self.lineno, self.column)
+                return Token(TokenType.ASSIGN, '=', self.lineno, self.column)
+
+            if self.current_char == '+':
+                token = Token(TokenType.PLUS, '+', self.lineno, self.column)
+                self.advance()
+                return token
+            if self.current_char == '-':
+                token = Token(TokenType.MINUS, '-', self.lineno, self.column)
+                self.advance()
+                return token
+            if self.current_char == '*':
+                token = Token(TokenType.MUL, '*', self.lineno, self.column)
+                self.advance()
+                return token
+            if self.current_char == '/':
+                token = Token(TokenType.DIV, '/', self.lineno, self.column)
+                self.advance()
+                return token
+            if self.current_char == '(':
+                token = Token(TokenType.LPAREN, '(', self.lineno, self.column)
+                self.advance()
+                return token
+            if self.current_char == ')':
+                token = Token(TokenType.RPAREN, ')', self.lineno, self.column)
+                self.advance()
+                return token
+            if self.current_char == '{':
+                token = Token(TokenType.LBRACE, '{', self.lineno, self.column)
+                self.advance()
+                return token
+            if self.current_char == '}':
+                token = Token(TokenType.RBRACE, '}', self.lineno, self.column)
+                self.advance()
+                return token
+            if self.current_char == ';':
+                token = Token(TokenType.SEMI, ';', self.lineno, self.column)
+                self.advance()
+                return token
+
+            self.error(f"Unknown character: {self.current_char}")
+
+        return Token(TokenType.EOF, None, self.lineno, self.column)
+
+
+# ----------------------------
+# AST Nodes
+# ----------------------------
+class AST: pass
+class Program(AST): 
+    def __init__(self, stmt_list): self.stmt_list = stmt_list
+class Assign(AST):
+    def __init__(self, var, expr, emos): self.var, self.expr, self.emos = var, expr, emos
+class Print(AST):
+    def __init__(self, expr, emos): self.expr, self.emos = expr, emos
+class IfStmt(AST):
+    def __init__(self, cond, tblock, fblock): self.cond, self.tblock, self.fblock = cond, tblock, fblock
+class WhileStmt(AST):
+    def __init__(self, cond, block): self.cond, self.block = cond, block
+class EmoteStmt(AST):
+    def __init__(self, emo): self.emo = emo
+class Block(AST):
+    def __init__(self, stmt_list): self.stmt_list = stmt_list
+class BinOp(AST):
+    def __init__(self, left, op, right): self.left, self.op, self.right = left, op, right
+class Num(AST):
+    def __init__(self, token): self.value = token.value
+class Str(AST):
+    def __init__(self, token): self.value = token.value
+class Var(AST):
+    def __init__(self, token): self.value = token.value
+class Cond(AST):
+    def __init__(self, left, op, right): self.left, self.op, self.right = left, op, right
+
+
+# ----------------------------
+# Parser
+# ----------------------------
+class Parser:
+    def __init__(self, lexer):
+        self.lexer = lexer
+        self.current_token = self.lexer.get_next_token()
+
+    def error(self, msg):
+        raise Exception(f"Parser error: {msg} (line {self.current_token.lineno}, col {self.current_token.column})")
+
+    def eat(self, token_type):
+        if self.current_token.type == token_type:
+            self.current_token = self.lexer.get_next_token()
+        else:
+            self.error(f"Expected {token_type}, got {self.current_token.type}")
+
+    def program(self):
+        stmts = []
+        while self.current_token.type != TokenType.EOF:
+            stmts.append(self.stmt())
+        return Program(stmts)
+
+    def stmt(self):
+        if self.current_token.type == TokenType.ID:
+            return self.assign()
+        elif self.current_token.type == TokenType.EMO_PRINT:
+            return self.print_stmt()
+        elif self.current_token.type == TokenType.EMO_IF:
+            return self.if_stmt()
+        elif self.current_token.type == TokenType.EMO_WHILE:
+            return self.while_stmt()
+        elif self.current_token.type == TokenType.EMO_GENERIC:
+            return self.emote_stmt()
+        else:
+            self.error(f"Unexpected token in statement: {self.current_token.type}")
+
+    def assign(self):
+        var = Var(self.current_token); self.eat(TokenType.ID)
+        self.eat(TokenType.ASSIGN)
+        expr = self.expr()
+        emos = self.opt_emos()
+        self.eat(TokenType.SEMI)
+        return Assign(var, expr, emos)
+
+    def print_stmt(self):
+        self.eat(TokenType.EMO_PRINT)
+        if self.current_token.type == TokenType.STR:
+            expr = Str(self.current_token); self.eat(TokenType.STR)
+        else:
+            expr = self.expr()
+        emos = self.opt_emos()
+        self.eat(TokenType.SEMI)
+        return Print(expr, emos)
+
+    def if_stmt(self):
+        self.eat(TokenType.EMO_IF)
+        self.eat(TokenType.LPAREN)
+        cond = self.cond()
+        self.eat(TokenType.RPAREN)
+        tblock = self.block()
+        fblock = self.opt_else()
+        return IfStmt(cond, tblock, fblock)
+
+    def opt_else(self):
+        if self.current_token.type == TokenType.EMO_ELSE:
+            self.eat(TokenType.EMO_ELSE)
+            return self.block()
+        return None
+
+    def while_stmt(self):
+        self.eat(TokenType.EMO_WHILE)
+        self.eat(TokenType.LPAREN)
+        cond = self.cond()
+        self.eat(TokenType.RPAREN)
+        block = self.block()
+        return WhileStmt(cond, block)
+
+    def emote_stmt(self):
+        emo = self.current_token
+        self.eat(TokenType.EMO_GENERIC)
+        self.eat(TokenType.SEMI)
+        return EmoteStmt(emo)
+
+    def block(self):
+        self.eat(TokenType.LBRACE)
+        stmts = []
+        while self.current_token.type != TokenType.RBRACE:
+            stmts.append(self.stmt())
+        self.eat(TokenType.RBRACE)
+        return Block(stmts)
+
+    def cond(self):
+        left = self.expr()
+        if self.current_token.type == TokenType.RELOP:
+            op = self.current_token.value
+            self.eat(TokenType.RELOP)
+            right = self.expr()
+            return Cond(left, op, right)
+        return Cond(left, None, None)
+
+    def expr(self):
+        node = self.term()
+        while self.current_token.type in (TokenType.PLUS, TokenType.MINUS):
+            op = self.current_token.value
+            self.eat(self.current_token.type)
+            node = BinOp(node, op, self.term())
+        return node
+
+    def term(self):
+        node = self.factor()
+        while self.current_token.type in (TokenType.MUL, TokenType.DIV):
+            op = self.current_token.value
+            self.eat(self.current_token.type)
+            node = BinOp(node, op, self.factor())
+        return node
+
+    def factor(self):
+        token = self.current_token
+        if token.type == TokenType.NUM:
+            self.eat(TokenType.NUM); return Num(token)
+        elif token.type == TokenType.STR:
+            self.eat(TokenType.STR); return Str(token)
+        elif token.type == TokenType.ID:
+            self.eat(TokenType.ID); return Var(token)
+        elif token.type == TokenType.LPAREN:
+            self.eat(TokenType.LPAREN)
+            node = self.expr()
+            self.eat(TokenType.RPAREN)
+            return node
+        else:
+            self.error(f"Unexpected token in factor: {token.type}")
+
+    def opt_emos(self):
+        emos = []
+        while self.current_token.type == TokenType.EMO_GENERIC:
+            emos.append(self.current_token)
+            self.eat(TokenType.EMO_GENERIC)
+        return emos
+
+    def parse(self):
+        return self.program()
+
+
+# ----------------------------
+# Interpreter
+# ----------------------------
+class Interpreter:
+    def __init__(self, parser):
+        self.parser = parser
+        self.vars = {}
+
+    def visit(self, node):
+        method_name = f'visit_{type(node).__name__}'
+        method = getattr(self, method_name, self.generic_visit)
+        return method(node)
+
+    def generic_visit(self, node):
+        raise Exception(f"No visit method for {type(node).__name__}")
+
+    def visit_Program(self, node):
+        for stmt in node.stmt_list:
+            self.visit(stmt)
+
+    def visit_Assign(self, node):
+        var_name = node.var.value
+        value = self.visit(node.expr)
+        self.vars[var_name] = value
+
+    def visit_Print(self, node):
+        value = self.visit(node.expr)
+        print(value)
+
+    def visit_IfStmt(self, node):
+        cond_result = self.visit(node.cond)
+        if cond_result:
+            self.visit(node.tblock)
+        elif node.fblock is not None:
+            self.visit(node.fblock)
+
+    def visit_WhileStmt(self, node):
+        while self.visit(node.cond):
+            self.visit(node.block)
+
+    def visit_EmoteStmt(self, node):
+        pass  # No debug print now
+
+    def visit_Block(self, node):
+        for stmt in node.stmt_list:
+            self.visit(stmt)
+
+    def visit_BinOp(self, node):
+        left = self.visit(node.left); right = self.visit(node.right)
+        if node.op == '+': return left + right
+        elif node.op == '-': return left - right
+        elif node.op == '*': return left * right
+        elif node.op == '/':
+            if right == 0: raise Exception("Division by zero")
+            return left / right
+        else: raise Exception(f"Unknown operator: {node.op}")
+
+    def visit_Num(self, node): return node.value
+    def visit_Str(self, node): return node.value
+    def visit_Var(self, node):
+        var_name = node.value
+        if var_name not in self.vars:
+            raise Exception(f"Undefined variable: {var_name}")
+        return self.vars[var_name]
+
+    def visit_Cond(self, node):
+        left = self.visit(node.left)
+        if node.op is None: return bool(left)
+        right = self.visit(node.right)
+        if node.op == '<': return left < right
+        elif node.op == '>': return left > right
+        elif node.op == '<=': return left <= right
+        elif node.op == '>=': return left >= right
+        elif node.op == '==': return left == right
+        elif node.op == '!=': return left != right
+        else: raise Exception(f"Unknown relational operator: {node.op}")
+
+    def interpret(self):
+        tree = self.parser.parse()
+        self.visit(tree)
+
+
+# ----------------------------
+# Main
+# ----------------------------
+def main():
+    if len(sys.argv) > 1:
+        with open(sys.argv[1], 'r') as f:
+            text = f.read()
+    else:
+        text = sys.stdin.read()
+
+    lexer = Lexer(text)
+    parser = Parser(lexer)
+    interpreter = Interpreter(parser)
+    interpreter.interpret()
+
+if __name__ == '__main__':
+    main()
